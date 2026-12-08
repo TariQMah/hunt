@@ -6,6 +6,9 @@ changed for them, not how.
 
 ## Unreleased
 
+- Telegram: your agent can list the groups and channels you are in and, with your yes to the list, move the ones you only read (housing, ads, chats about the area) into the Archive, muted and gathered in one folder, so "All chats" keeps people and leads.
+- WhatsApp: the same for groups. Your agent lists your WhatsApp groups and, with your yes to the list, mutes the ones you only read and moves them to Archived; people are never touched. Turn on "Keep chats archived" in WhatsApp settings on the phone so new messages don't bring them back.
+
 ## 0.2.1 (2026-11-30)
 
 - `/hunt:report` (Codex: `$hunt:report`): when Hunt itself breaks, your agent offers to tell its makers on GitHub. You see the whole text first, nothing private goes, nothing is posted without your yes.

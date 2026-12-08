@@ -9,7 +9,7 @@ fetches Python and the dependencies into its cache on first start.
 |---|---|---|
 | `hunt` | `hunt_core.py` + `huntcore/` | Hunt CRM API (Cloudflare Worker), region packs, time/date/route helpers, event photo quality gate (Pillow). `hunt_core.py` is the entry (uv script header, `mcp.run()`); the code lives in `huntcore/<area>.py` (base, searches, listings, messages, deals, money, house, home, places, packs, registry, routes, location, flood, items, living, stage, useful, events, parties, orders, event_photos, event_sources, portals, updates). Importing an area module registers its tools on the one app (`huntcore.base.mcp`). A module reads another's names as `_area.name`, so a test patches a name in the module that defines it: `monkeypatch.setattr(huntcore.places, "_VALHALLA_MIN_INTERVAL", 0)` |
 | `hunt-telegram` | `hunt_telegram.py` + `hunttg/` | Telegram user account over Telethon (modules: base, keychain, clients, errors, entities, pacing, folders, login_page, setup, reading, sending): login by QR, inbox, history, media, guarded sending, folders |
-| `hunt-browser` | `hunt_browser.py` + `huntbrowser/` | WhatsApp Web (QR), Messenger and Instagram DMs (modules: chromium, session, js, pacing, whatsapp, messenger, instagram, login, and the tools per channel) in dedicated headless Chromium profiles: inbox, history, media, verified sending, pacing. See `../channels/headless.md`. Tests: `uv run --with pytest --with playwright==1.60.0 --with mcp --with keyring pytest mcp/tests/test_browser_local.py` |
+| `hunt-browser` | `hunt_browser.py` + `huntbrowser/` | WhatsApp Web (QR), Messenger and Instagram DMs (modules: chromium, session, js, pacing, whatsapp, wa_groups, messenger, instagram, login, and the tools per channel) in dedicated headless Chromium profiles: inbox, history, media, verified sending, pacing. See `../channels/headless.md`. Tests: `uv run --with pytest --with playwright==1.60.0 --with mcp --with keyring pytest mcp/tests/test_browser_local.py` |
 | `hunt-bridge` | `hunt_bridge.py` | any other channel through a small local HTTP service (Signal, a local portal): see `../channels/BRIDGE.md` |
 
 All work with `mcp` 1.x (`FastMCP`) and 2.x (`MCPServer`).
@@ -91,7 +91,7 @@ Telegram settings (`tg_settings`, global or per account):
 - House: `living_get`, `issue_set`, `house_contact_set`
 - Notify: `notify(search_id, text, to=owner|chat)`
 - Wave 3: `rooms_set` (rent by rooms), `money_mode_set(split|shared)`, `power_get` (downloads members' meter photos to `<config>/meter/`) +
-  `power_reading_set`, `moveout_get` / `moveout_set`, `relet_set`, `relet_lead_set`, `directory_get`, `dir_entry_set`, `dir_group_add`,
+  `power_reading_set`, `moveout_get` / `moveout_set`, `relet_set`, `relet_lead_set`, `directory_get`, `dir_entry_set` (+ `person`: 1 person, 0 business, None inferred), `dir_group_add`,
   `travel_times_set`, `travel_times_refresh(search_id)` (public Valhalla API, ≤ 1 req/s, disk cache `<config>/valhalla_cache.json`,
   × city `travel.rush_factor`), `region_districts(path, lat?, lng?)` (areas from `districts.yaml`, point-in-polygon on `districts.geojson`)
 - Wave 5: `surf_forecast(search_id, refresh=false)` (today's spots near the home, stars, best window, wind),
@@ -135,6 +135,7 @@ Telegram settings (`tg_settings`, global or per account):
   renthub.in.th; otherwise JSON-LD → embedded app JSON → og: tags → same-site links. Same politeness as
   `event_source_read` (robots.txt with wildcards, noindex, ≤ 1 request/s per host, 6 h cache in the same file); sites in
   `BLOCKED_SITES` and pages answering 401/403/429/bot challenge come back as `skipped: "blocked"` (open by hand)
+- Contact links: `contact_links_get(search_id)` (links the home shares by `/c/<token>`: items, consent, opens, adds), `contact_link_create(search_id, items, title?, note?, sign=true)` (a member asked to share: the same link as Контакты → Поделиться, after their yes), `contact_link_consent(search_id, link_id, item_id, yes|no)` (a private person's own answer to a `clink_consent` instruction), `contact_link_import(search_id, url, prices=true, dry_run=false)` (a link a member forwarded; `dry_run=true` reads its public `<url>.json` first: this server directly, another Hunt server as a public https page ≤ 1 MB; import only after the member's yes)
 - Regions: `region_list()`, `region_get(path)` (country → city merge, city wins; `district_list`;
   `bali/bukit/<district>` adds `district`), `region_doc(path, name)` (`rules.md`, `market.md`,
   `contract.md`, `scam.md`, `checklist.yaml`, `sources.yaml`, `visa.md`, `emergency.yaml`, `districts.yaml`, `calendar.yaml`, `places.yaml`, `useful.yaml`, `events.yaml`, `templates/<lang>/<file>.md`; city first, then country)
@@ -152,9 +153,19 @@ Telegram settings (`tg_settings`, global or per account):
 - `tg_send(account, peer, text, reply_to?)`: pacing guard, quiet hours, cooldowns, duplicate guard, auto-folder
 - `tg_folder_ensure(account, title)`, `tg_folder_add(account, peer, title)`, `tg_folder_remove(account, peer, title)`
 - `tg_resolve(account, query)`: @username, t.me link, +phone or id → summary with scam/fake flags
+- `tg_dialogs(account, kind=all|groups|channels, query?, archived?)`: read only, the groups and channels you are in (never people), with archived / muted / unread / folders
+- `tg_archive(account, peers, archive=true, mute=true, folder?)`: moves groups/channels to the Archive (or back), mutes them so they stay there, optionally gathers them in a folder; private chats are refused
 
 Every message carries `external_id = tg:<my id>:<peer id>:<message id>`. Pass it to `messages_log`
 so the CRM log stays free of duplicates.
+
+### hunt-browser
+
+Per channel `*_login`, `*_login_status`, `*_status`, `*_inbox`, `*_history`, `*_media`, `*_send`, `*_resolve`
+(`wa_`, `fb_`, `ig_`): see `../channels/headless.md`. WhatsApp only:
+
+- `wa_groups(account, query?, archived?, limit=300)`: read only, the group chats (never people) with archived / muted / unread / last message time and preview; the main list through WhatsApp Web's Groups filter, the Archived view row by row from each chat's menu
+- `wa_archive(account, chats, archive=true, mute=true)`: exact names; each is checked to be a group (people are refused), muted "Always", then archived (or unarchived), one by one with `browser.pacing.whatsapp.action_interval_s` (4 s) between them; per chat `ok` / `not_found` / `not_group` / `error`. New messages bring an archived chat back unless "Keep chats archived" is on in the phone's WhatsApp settings
 
 ## Security notes
 
